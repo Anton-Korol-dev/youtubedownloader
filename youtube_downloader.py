@@ -376,38 +376,30 @@ class YouTubeDownloader:
 
             cmd = ["yt-dlp"]
 
-            # Указываем путь к ffmpeg
-            ffmpeg_path = os.path.join(os.path.dirname(sys.argv[0]), "ffmpeg.exe")
-            cmd.extend(["--ffmpeg-location", ffmpeg_path])
-
-            # Имя файла
+            # Формируем шаблон имени файла
             output_template = os.path.join(output_path, filename + ".%(ext)s")
             cmd.extend(["-o", output_template])
 
             # Формат и качество
-            if quality == "best":
-                format_selector = "bestvideo+bestaudio/best"
-            elif quality == "worst":
-                format_selector = "worstvideo+worstaudio/worst"
+            if format_type in ["mp3", "m4a"]:
+                cmd.extend(["-f", "bestaudio", "--extract-audio", "--audio-format", format_type])
             else:
-                # Пример: "1080p" -> 1080
-                height = ''.join(filter(str.isdigit, quality))
-                format_selector = f"bestvideo[height<={height}]+bestaudio/best[height<={height}]"
+                if quality == "best":
+                    format_selector = f"bestvideo[ext={format_type}]+bestaudio[ext=m4a]/best"
+                elif quality == "worst":
+                    format_selector = f"worstvideo[ext={format_type}]+worstaudio[ext=m4a]/worst"
+                else:
+                    height = quality[:-1]  # '720p' -> '720'
+                    format_selector = f"bestvideo[height<={height}][ext={format_type}]+bestaudio[ext=m4a]/best[height<={height}]"
 
-            cmd.extend(["-f", format_selector])
-
-            # Общие ключи
-            cmd.extend([
-                "--user-agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
-                "--geo-bypass",
-                "--no-keep-video",
-                "--remux-video", "mp4"
-            ])
+                cmd.extend(["-f", format_selector])
+                cmd.extend(["--merge-output-format", format_type])
+                # УБРАНО: cmd.append("--no-keep-video")  # Эта опция не нужна
 
             cmd.append(url)
 
             process = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
-                                    bufsize=1, encoding='utf-8')
+                                       universal_newlines=True, bufsize=1)
 
             for line in process.stdout:
                 self.log_message(line.strip())
@@ -425,7 +417,6 @@ class YouTubeDownloader:
             messagebox.showerror(self.get_text("error"), str(e))
         finally:
             self.root.after(0, self.reset_ui)
-
 
     def reset_ui(self):
         self.progress.stop()
