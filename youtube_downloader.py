@@ -149,6 +149,63 @@ class YouTubeDownloader:
         main_frame = ttk.Frame(self.root, padding="10")
         main_frame.grid(row=0, column=0, sticky=(tk.W, tk.E, tk.N, tk.S))
 
+        # Добавлено: обработка всех горячих клавиш Windows для всех раскладок
+        def handle_hotkeys_generic(event):
+            ctrl = (event.state & 0x4) != 0
+            shift = (event.state & 0x1) != 0
+            alt = (event.state & 0x8) != 0
+            widget = event.widget
+
+            # Ctrl + V
+            if ctrl and event.keycode == 86:
+                try:
+                    widget.delete(0, tk.END)
+                    widget.insert(0, widget.master.clipboard_get())
+                except tk.TclError:
+                    pass
+                return "break"
+
+            # Ctrl + C
+            elif ctrl and event.keycode == 67:
+                try:
+                    selection = widget.selection_get()
+                    widget.master.clipboard_clear()
+                    widget.master.clipboard_append(selection)
+                except tk.TclError:
+                    pass
+                return "break"
+
+            # Ctrl + X
+            elif ctrl and event.keycode == 88:
+                try:
+                    selection = widget.selection_get()
+                    widget.master.clipboard_clear()
+                    widget.master.clipboard_append(selection)
+                    start = widget.index(tk.SEL_FIRST)
+                    end = widget.index(tk.SEL_LAST)
+                    widget.delete(start, end)
+                except tk.TclError:
+                    pass
+                return "break"
+
+            # Ctrl + A
+            elif ctrl and event.keycode == 65:
+                widget.select_range(0, tk.END)
+                return "break"
+
+            # Shift + Insert
+            elif shift and event.keycode == 82:
+                try:
+                    widget.delete(0, tk.END)
+                    widget.insert(0, widget.master.clipboard_get())
+                except tk.TclError:
+                    pass
+                return "break"
+
+            return
+
+
+
         self.root.columnconfigure(0, weight=1)
         self.root.rowconfigure(0, weight=1)
         main_frame.columnconfigure(1, weight=1)
@@ -169,7 +226,8 @@ class YouTubeDownloader:
         self.url_entry.bind("<FocusOut>", self.fetch_video_title)
         self.url_entry.bind("<KeyRelease>", self.on_url_change)  # Добавлено: обновлять имя при изменении
         # Добавлено: обработка вставки для всех раскладок
-        
+        self.url_entry.bind("<KeyPress>", handle_hotkeys_generic)
+
         self.path_label = ttk.Label(main_frame)
         self.path_label.grid(row=2, column=0, sticky=tk.W, pady=5)
 
@@ -201,6 +259,7 @@ class YouTubeDownloader:
 
         self.filename_entry = ttk.Entry(main_frame, textvariable=self.filename_var, width=40)
         self.filename_entry.grid(row=5, column=1, columnspan=2, sticky=(tk.W, tk.E), padx=(10, 0))
+        self.filename_entry.bind("<KeyPress>", handle_hotkeys_generic)  # Добавлено: обработка горячих клавиш
 
         self.download_btn = ttk.Button(main_frame, command=self.start_download)
         self.download_btn.grid(row=6, column=0, columnspan=3, pady=20)
@@ -220,6 +279,7 @@ class YouTubeDownloader:
         self.log_text.grid(row=0, column=0, sticky=(tk.W, tk.E, tk.N, tk.S))
         scrollbar.grid(row=0, column=1, sticky=(tk.N, tk.S))
 
+    # Обработчик изменения языка
     def on_language_change(self, event=None):
         self.update_language()
 
@@ -251,8 +311,11 @@ class YouTubeDownloader:
 
     def on_url_change(self, event=None):
         # Подтягивать имя видео при изменении URL (например, после вставки)
-        if self.url_var.get().strip().startswith("http"):
+        url = self.url_var.get().strip()
+        if url:
             self.fetch_video_title()
+        else:
+            self.filename_var.set("")  # Очищаем имя файла, если URL пустой
 
     def fetch_video_title(self, event=None):
         url = self.url_var.get().strip()
