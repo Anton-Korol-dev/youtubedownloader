@@ -1,0 +1,12 @@
+# Runtime dependencies for YouTubeLoaderPro (updated on each launch)
+yt-dlp
+youtube-transcript-api
+pysummarization
+openai-whisper
+imageio-ffmpeg
+torch
+nltk
+tiktoken
+requests
+tqdm
+numpy

@@ -1,0 +1,14 @@
+.venv/
+.vscode/
+__pycache__/
+*.pyc
+build/
+dist/
+*.7z
+dist_contents.txt
+temp_*debug*.cmd
+settings.json
+ffmpeg.exe
+ffprobe.exe
+icon1.ico
+unnamed.jpg

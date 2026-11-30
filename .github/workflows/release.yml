@@ -1,0 +1,95 @@
+name: Build & Release Windows Installer
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Release version (e.g. 1.1.0)"
+        required: true
+        default: "1.1.0"
+
+permissions:
+  contents: write
+
+jobs:
+  build-windows:
+    runs-on: windows-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Resolve release version
+        id: ver
+        shell: pwsh
+        run: |
+          if ($env:GITHUB_REF_TYPE -eq "tag") {
+            $tag = $env:GITHUB_REF_NAME
+          } else {
+            $tag = "v" + "${{ inputs.version }}".TrimStart("v", "V")
+          }
+          $ver = $tag.TrimStart("v", "V")
+          echo "tag=$tag" >> $env:GITHUB_OUTPUT
+          echo "version=$ver" >> $env:GITHUB_OUTPUT
+          (Get-Content version.py -Raw) -replace 'APP_VERSION = ".*"', "APP_VERSION = `"$ver`"" | Set-Content version.py -Encoding utf8
+          Write-Host "Building version $ver (tag: $tag)"
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: "pip"
+          cache-dependency-path: "requirements-build.txt"
+
+      - name: Install build dependencies
+        shell: pwsh
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -r requirements-build.txt
+
+      - name: Run unit tests
+        shell: pwsh
+        run: |
+          python -m unittest -v test_downloader.py test_updater.py
+
+      - name: Download ffmpeg & ffprobe for Windows
+        shell: pwsh
+        run: |
+          $zipPath = "$env:RUNNER_TEMP\ffmpeg-essentials.zip"
+          $extractDir = "$env:RUNNER_TEMP\ffmpeg-extract"
+          Invoke-WebRequest -Uri "https://www.gyan.dev/ffmpeg/builds/ffmpeg-release-essentials.zip" -OutFile $zipPath
+          Expand-Archive -Path $zipPath -DestinationPath $extractDir -Force
+          $ffmpeg = Get-ChildItem -Path $extractDir -Recurse -Filter "ffmpeg.exe" | Select-Object -First 1
+          $ffprobe = Get-ChildItem -Path $extractDir -Recurse -Filter "ffprobe.exe" | Select-Object -First 1
+          if (-not $ffmpeg -or -not $ffprobe) {
+            throw "Failed to locate ffmpeg.exe or ffprobe.exe in archive."
+          }
+          Copy-Item $ffmpeg.FullName -Destination ".\ffmpeg.exe" -Force
+          Copy-Item $ffprobe.FullName -Destination ".\ffprobe.exe" -Force
+
+      - name: Build app with PyInstaller
+        shell: pwsh
+        run: |
+          python -m PyInstaller --noconfirm YouTubeLoaderPro.spec
+
+      - name: Build installer with Inno Setup
+        shell: pwsh
+        run: |
+          $iscc = "C:\Program Files (x86)\Inno Setup 6\ISCC.exe"
+          if (-not (Test-Path $iscc)) {
+            choco install innosetup -y
+          }
+          & $iscc "/DAppVersion=${{ steps.ver.outputs.version }}" "YouTubeLoaderProInstaller.iss"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Publish GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ steps.ver.outputs.tag }}
+          name: YouTubeLoaderPro ${{ steps.ver.outputs.tag }}
+          generate_release_notes: true
+          files: |
+            dist/installer/YouTubeLoaderProInstaller.exe
