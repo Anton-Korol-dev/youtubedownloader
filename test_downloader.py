@@ -8,6 +8,7 @@ from main import (
     detect_js_runtimes,
     extract_transcript_text,
     format_timestamp,
+    is_restricted_region,
     resolve_unique_base_path,
     sanitize_filename,
 )
@@ -81,6 +82,12 @@ class TestYouTubeDownloaderHelpers(unittest.TestCase):
         for name, cfg in rt.items():
             self.assertIn(name, ("deno", "node"))
             self.assertIn("path", cfg)
+
+    def test_region_restriction_check(self):
+        self.assertFalse(is_restricted_region(geo_id=241, lcid=0x0422))
+        self.assertFalse(is_restricted_region(geo_id=244, lcid=0x0409))
+        self.assertTrue(is_restricted_region(geo_id=203, lcid=0x0409))
+        self.assertTrue(is_restricted_region(geo_id=241, lcid=0x0419))
 
 
 if __name__ == "__main__":

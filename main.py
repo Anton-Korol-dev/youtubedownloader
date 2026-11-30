@@ -196,7 +196,7 @@ def format_timestamp(seconds: float) -> str:
     return f"{hours:02d}:{minutes:02d}:{secs:02d},{milliseconds:03d}"
 
 
-def extract_transcript_text(api_cls, video_id: str, languages=("uk", "en", "ru")) -> tuple[str, str]:
+def extract_transcript_text(api_cls, video_id: str, languages=("uk", "en")) -> tuple[str, str]:
     """Fetch transcript text supporting both youtube-transcript-api v1.x and v0.x."""
     if hasattr(api_cls, "list_transcripts"):
         transcript_list = api_cls.list_transcripts(video_id)
@@ -1097,7 +1097,35 @@ class YouTubeDownloaderApp:
                 pass
 
 
+def is_restricted_region(
+    *,
+    geo_id: int | None = None,
+    lcid: int | None = None,
+) -> bool:
+    """Return True if the Windows system region/locale is Russia (GeoID 203 or ru-RU 0x0419)."""
+    if geo_id is None and lcid is None:
+        if os.name != "nt":
+            return False
+        try:
+            import ctypes
+
+            k32 = ctypes.windll.kernel32
+            geo_id = int(k32.GetUserGeoID(16))
+            lcid = int(k32.GetUserDefaultLCID()) & 0xFFFF
+        except Exception:
+            return False
+
+    return (geo_id == 203) or ((lcid is not None) and ((lcid & 0xFFFF) == 0x0419))
+
+
 def main() -> None:
+    if is_restricted_region():
+        root = tk.Tk()
+        root.withdraw()
+        messagebox.showerror("Error", "This software is not available in your region.")
+        root.destroy()
+        sys.exit(1)
+
     os.environ["PATH"] = resource_path(".") + os.pathsep + os.environ.get("PATH", "")
     try:
         if not ensure_runtime_dependencies():

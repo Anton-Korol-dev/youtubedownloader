@@ -1,6 +1,6 @@
 ; Script generated for YouTubeLoaderPro installer
 #ifndef AppVersion
-  #define AppVersion "1.1.0"
+  #define AppVersion "1.1.3"
 #endif
 
 [Setup]
@@ -21,6 +21,7 @@ CloseApplications=yes
 RestartApplications=yes
 
 [Languages]
+Name: "ukrainian"; MessagesFile: "compiler:Languages\Ukrainian.isl"
 Name: "english"; MessagesFile: "compiler:Default.isl"
 
 [Files]
@@ -34,10 +35,33 @@ Name: "{group}\YouTubeLoaderPro"; Filename: "{app}\YouTubeLoaderPro.exe"; Workin
 Name: "{userdesktop}\YouTubeLoaderPro"; Filename: "{app}\YouTubeLoaderPro.exe"; WorkingDir: "{app}"; Tasks: desktopicon
 
 [Tasks]
-Name: "desktopicon"; Description: "Create a &desktop icon"; GroupDescription: "Additional icons:"; Flags: unchecked
+Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{cm:AdditionalIcons}"; Flags: unchecked
 
 [Run]
-Filename: "{app}\YouTubeLoaderPro.exe"; Description: "Launch YouTubeLoaderPro"; Flags: nowait postinstall skipifsilent
+Filename: "{app}\YouTubeLoaderPro.exe"; Description: "{cm:LaunchProgram,YouTubeLoaderPro}"; Flags: nowait postinstall skipifsilent
 
 [UninstallDelete]
 Type: filesandordirs; Name: "{app}\*"
+
+[Code]
+function GetUserGeoID(GeoClass: Integer): Integer;
+  external 'GetUserGeoID@kernel32.dll stdcall';
+
+function GetUserDefaultLCID: DWORD;
+  external 'GetUserDefaultLCID@kernel32.dll stdcall';
+
+function InitializeSetup(): Boolean;
+var
+  GeoID: Integer;
+  LCID: DWORD;
+begin
+  GeoID := GetUserGeoID(16);
+  LCID := GetUserDefaultLCID and $FFFF;
+  if (GeoID = 203) or (LCID = $0419) then
+  begin
+    MsgBox('This software is not available in your region.', mbCriticalError, MB_OK);
+    Result := False;
+    Exit;
+  end;
+  Result := True;
+end;
