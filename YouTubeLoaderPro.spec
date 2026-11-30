@@ -1,17 +1,30 @@
 # -*- mode: python ; coding: utf-8 -*-
+import os
+from PyInstaller.utils.hooks import collect_data_files
+
+extra_binaries = [('ffmpeg.exe', '.'), ('ffprobe.exe', '.')]
+if os.path.exists('deno.exe'):
+    extra_binaries.append(('deno.exe', '.'))
+
+extra_datas = [
+    ('icon.ico', '.'),
+    ('ensure_dependencies.py', '.'),
+    ('requirements-runtime.txt', '.'),
+]
+try:
+    extra_datas += collect_data_files('yt_dlp_ejs')
+except Exception:
+    pass
 
 
 a = Analysis(
     ['main.py'],
     pathex=[],
-    binaries=[('ffmpeg.exe', '.'), ('ffprobe.exe', '.')],
-    datas=[
-        ('icon.ico', '.'),
-        ('ensure_dependencies.py', '.'),
-        ('requirements-runtime.txt', '.'),
-    ],
+    binaries=extra_binaries,
+    datas=extra_datas,
     hiddenimports=[
         'yt_dlp',
+        'yt_dlp_ejs',
         'youtube_transcript_api',
         'pysummarization',
         'ensure_dependencies',

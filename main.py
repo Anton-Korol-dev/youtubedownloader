@@ -2,6 +2,7 @@ import datetime
 import json
 import os
 import re
+import shutil
 import sys
 import threading
 import tkinter as tk
@@ -135,6 +136,25 @@ def ensure_runtime_dependencies() -> bool:
     except Exception as e:
         print(f"[DEPENDENCIES] Auto-install failed: {e}")
         return False
+
+
+def detect_js_runtimes() -> dict[str, dict[str, str]]:
+    """Locate bundled or system JS runtimes required by yt-dlp for YouTube EJS."""
+    runtimes: dict[str, dict[str, str]] = {}
+
+    bundled_deno = resource_path("deno.exe")
+    if os.path.isfile(bundled_deno):
+        runtimes["deno"] = {"path": bundled_deno}
+    else:
+        sys_deno = shutil.which("deno")
+        if sys_deno:
+            runtimes["deno"] = {"path": sys_deno}
+
+    sys_node = shutil.which("node")
+    if sys_node:
+        runtimes["node"] = {"path": sys_node}
+
+    return runtimes
 
 
 def build_format_selector(quality: str) -> str:
@@ -345,6 +365,10 @@ class YouTubeDownloaderApp:
         self.log(self.texts[self.current_lang]["app_start"])
         self.log(f"[SYSTEM] Version: v{APP_VERSION}")
         self.log(f"[SYSTEM] yt-dlp: {'OK' if yt_dlp is not None else 'Not Found'}")
+        js_rt = detect_js_runtimes()
+        self.log(
+            f"[SYSTEM] JS Runtime: {', '.join(js_rt.keys()) if js_rt else 'Not Found'}"
+        )
         self.log(f"[SYSTEM] Summary AI: {'OK' if AI_SUMMARY_AVAILABLE else 'Not Found'}")
         self.log(f"[SYSTEM] Whisper AI: {'OK' if AI_WHISPER_AVAILABLE else 'Not Found'}")
         self.root.after(1500, lambda: self.check_updates_async(silent=True))
@@ -768,7 +792,11 @@ class YouTubeDownloaderApp:
             "logger": my_logger,
             "noplaylist": True,
             "format": fmt,
+            "remote_components": {"ejs:github"},
         }
+        js_runtimes = detect_js_runtimes()
+        if js_runtimes:
+            opts["js_runtimes"] = js_runtimes
         if audio_only:
             opts["postprocessors"] = [
                 {"key": "FFmpegExtractAudio", "preferredcodec": "mp3"}
@@ -995,7 +1023,7 @@ class YouTubeDownloaderApp:
 
 
 def main() -> None:
-    os.environ["PATH"] += os.pathsep + resource_path(".")
+    os.environ["PATH"] = resource_path(".") + os.pathsep + os.environ.get("PATH", "")
     try:
         if not ensure_runtime_dependencies():
             print("[DEPENDENCIES] Warning: yt_dlp may be unavailable.")

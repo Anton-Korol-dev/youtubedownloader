@@ -1,8 +1,7 @@
 # Lightweight build dependencies for PyInstaller + GitHub Actions CI
-# (Whisper/torch are excluded from .exe to keep auto-updates small;
-# if installed in user Python, the app detects and enables Whisper automatically.)
+# yt-dlp[default] installs yt-dlp-ejs required for YouTube JS challenge solving.
 pyinstaller>=6.10.0
-yt-dlp
+yt-dlp[default]
 youtube-transcript-api
 pysummarization
 nltk

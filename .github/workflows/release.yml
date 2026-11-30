@@ -55,7 +55,7 @@ jobs:
         run: |
           python -m unittest -v test_downloader.py test_updater.py
 
-      - name: Download ffmpeg & ffprobe for Windows
+      - name: Download ffmpeg, ffprobe & deno for Windows
         shell: pwsh
         run: |
           $zipPath = "$env:RUNNER_TEMP\ffmpeg-essentials.zip"
@@ -69,6 +69,16 @@ jobs:
           }
           Copy-Item $ffmpeg.FullName -Destination ".\ffmpeg.exe" -Force
           Copy-Item $ffprobe.FullName -Destination ".\ffprobe.exe" -Force
+
+          $denoZip = "$env:RUNNER_TEMP\deno.zip"
+          $denoDir = "$env:RUNNER_TEMP\deno-extract"
+          Invoke-WebRequest -Uri "https://github.com/denoland/deno/releases/latest/download/deno-x86_64-pc-windows-msvc.zip" -OutFile $denoZip
+          Expand-Archive -Path $denoZip -DestinationPath $denoDir -Force
+          $deno = Get-ChildItem -Path $denoDir -Recurse -Filter "deno.exe" | Select-Object -First 1
+          if (-not $deno) {
+            throw "Failed to locate deno.exe in archive."
+          }
+          Copy-Item $deno.FullName -Destination ".\deno.exe" -Force
 
       - name: Build app with PyInstaller
         shell: pwsh

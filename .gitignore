@@ -10,5 +10,6 @@ temp_*debug*.cmd
 settings.json
 ffmpeg.exe
 ffprobe.exe
+deno.exe
 icon1.ico
 unnamed.jpg

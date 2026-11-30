@@ -5,6 +5,7 @@ from types import SimpleNamespace
 
 from main import (
     build_format_selector,
+    detect_js_runtimes,
     extract_transcript_text,
     format_timestamp,
     resolve_unique_base_path,
@@ -73,6 +74,13 @@ class TestYouTubeDownloaderHelpers(unittest.TestCase):
     def test_sanitize_filename(self):
         self.assertEqual(sanitize_filename('a/b:c*?"<>|'), "abc")
         self.assertEqual(sanitize_filename("   "), "video")
+
+    def test_detect_js_runtimes_returns_dict(self):
+        rt = detect_js_runtimes()
+        self.assertIsInstance(rt, dict)
+        for name, cfg in rt.items():
+            self.assertIn(name, ("deno", "node"))
+            self.assertIn("path", cfg)
 
 
 if __name__ == "__main__":
