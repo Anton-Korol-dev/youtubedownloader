@@ -279,6 +279,10 @@ class YouTubeDownloaderApp:
         self.stop_signal = False
         self._whisper_model = None
         self.settings_file = get_settings_path()
+        self.pending_update: UpdateInfo | None = None
+        self.ready_installer_path = None
+        self._update_state = "idle"
+        self._update_pct = 0.0
 
         self.save_path_var = tk.StringVar()
         self.remember_path_var = tk.BooleanVar()
@@ -314,9 +318,11 @@ class YouTubeDownloaderApp:
                 "update_checking": "Перевірка оновлень...",
                 "update_none": f"У вас встановлена остання версія (v{APP_VERSION}).",
                 "update_err": "Не вдалося перевірити оновлення: {err}",
-                "update_prompt": "Доступна нова версія v{new} (поточна v{cur}).{size}\n\n{notes}\n\nЗавантажити та встановити зараз?",
-                "update_downloading": "Завантаження оновлення v{ver}...",
+                "update_downloading": "⬇️ Завантаження оновлення v{ver}... {pct:.0f}%",
+                "update_ready_lbl": "✨ Оновлення v{ver} готове до встановлення",
+                "update_restart_btn": "🔄 Перезавантажити та оновити",
                 "update_installing": "Запуск тихого оновлення...",
+                "confirm_restart_update": "Завантаження відео ще триває. Перервати та встановити оновлення v{ver}?",
                 "confirm_exit": "Процес триває. Перервати?",
                 "app_start": "Готовий до роботи. Вставте посилання.",
                 "batch_info": "Завантаження {current} з {total}...",
@@ -346,9 +352,11 @@ class YouTubeDownloaderApp:
                 "update_checking": "Checking for updates...",
                 "update_none": f"You are up to date (v{APP_VERSION}).",
                 "update_err": "Could not check for updates: {err}",
-                "update_prompt": "New version v{new} is available (current v{cur}).{size}\n\n{notes}\n\nDownload and install now?",
-                "update_downloading": "Downloading update v{ver}...",
+                "update_downloading": "⬇️ Downloading update v{ver}... {pct:.0f}%",
+                "update_ready_lbl": "✨ Update v{ver} is ready to install",
+                "update_restart_btn": "🔄 Restart to Update",
                 "update_installing": "Launching silent update...",
+                "confirm_restart_update": "A video download is in progress. Abort and install v{ver}?",
                 "confirm_exit": "Process running. Abort?",
                 "app_start": "Ready. Paste links below.",
                 "batch_info": "Downloading {current} of {total}...",
@@ -387,27 +395,53 @@ class YouTubeDownloaderApp:
             pass
 
     def create_widgets(self) -> None:
-        top_frame = tk.Frame(self.root)
-        top_frame.pack(fill="x", pady=5)
+        self.top_frame = tk.Frame(self.root)
+        self.top_frame.pack(fill="x", pady=5)
         self.lang_button = tk.Button(
-            top_frame,
+            self.top_frame,
             text=self.texts[self.current_lang]["lang_btn"],
             command=self.toggle_language,
         )
         self.lang_button.pack(side="right", padx=(4, 10))
         self.update_button = tk.Button(
-            top_frame,
+            self.top_frame,
             text=self.texts[self.current_lang]["update_btn"],
             command=lambda: self.check_updates_async(silent=False),
         )
         self.update_button.pack(side="right", padx=4)
         self.header_lbl = tk.Label(
-            top_frame,
+            self.top_frame,
             text=self.texts[self.current_lang]["title"],
             font=("Arial", 16, "bold"),
             fg="#333",
         )
         self.header_lbl.pack(side="left", padx=20)
+
+        # Non-intrusive update banner (hidden until an update is downloading/ready)
+        self.update_banner = tk.Frame(
+            self.root, bg="#e8f5e9", highlightbackground="#43a047", highlightthickness=1
+        )
+        self.update_banner_lbl = tk.Label(
+            self.update_banner,
+            text="",
+            bg="#e8f5e9",
+            fg="#1b5e20",
+            font=("Arial", 9, "bold"),
+        )
+        self.update_banner_lbl.pack(side="left", padx=10, pady=5)
+        self.restart_update_btn = tk.Button(
+            self.update_banner,
+            text="",
+            bg="#2e7d32",
+            fg="white",
+            activebackground="#1b5e20",
+            activeforeground="white",
+            font=("Arial", 9, "bold"),
+            relief="flat",
+            padx=10,
+            pady=2,
+            command=self.restart_to_apply_update,
+        )
 
         self.url_lbl = tk.Label(self.root, text=self.texts[self.current_lang]["url_lbl"])
         self.url_lbl.pack(anchor="w", padx=20)
@@ -585,15 +619,55 @@ class YouTubeDownloaderApp:
         self.exit_btn.config(text=t["exit_btn"])
         self.ai_chk_btn.config(text=t["ai_chk"])
         self.whisper_chk_btn.config(text=t["whisper_chk"])
+        self._refresh_update_banner()
 
     def browse_folder(self) -> None:
         d = filedialog.askdirectory()
         if d:
             self.save_path_var.set(d)
 
+    def _refresh_update_banner(self) -> None:
+        t = self.texts[self.current_lang]
+        if self._update_state == "downloading" and self.pending_update is not None:
+            self.update_banner.config(bg="#e3f2fd", highlightbackground="#1e88e5")
+            self.update_banner_lbl.config(
+                bg="#e3f2fd",
+                fg="#0d47a1",
+                text=t["update_downloading"].format(
+                    ver=self.pending_update.version,
+                    pct=self._update_pct,
+                ),
+            )
+            self.restart_update_btn.pack_forget()
+            if not self.update_banner.winfo_ismapped():
+                self.update_banner.pack(
+                    after=self.top_frame, fill="x", padx=20, pady=(0, 6)
+                )
+        elif self._update_state == "ready" and self.pending_update is not None:
+            self.update_banner.config(bg="#e8f5e9", highlightbackground="#43a047")
+            self.update_banner_lbl.config(
+                bg="#e8f5e9",
+                fg="#1b5e20",
+                text=t["update_ready_lbl"].format(ver=self.pending_update.version),
+            )
+            self.restart_update_btn.config(text=t["update_restart_btn"], state="normal")
+            if not self.restart_update_btn.winfo_ismapped():
+                self.restart_update_btn.pack(side="right", padx=8, pady=4)
+            if not self.update_banner.winfo_ismapped():
+                self.update_banner.pack(
+                    after=self.top_frame, fill="x", padx=20, pady=(0, 6)
+                )
+        else:
+            self.update_banner.pack_forget()
+
     def check_updates_async(self, *, silent: bool = False) -> None:
-        if self.is_updating:
+        if self._update_state == "ready" and self.ready_installer_path is not None:
+            if not silent:
+                self.restart_to_apply_update()
             return
+        if self.is_updating or self._update_state in ("checking", "downloading"):
+            return
+        self._update_state = "checking"
         if not silent:
             self.log(f"[UPDATE] {self.texts[self.current_lang]['update_checking']}")
         threading.Thread(
@@ -606,6 +680,7 @@ class YouTubeDownloaderApp:
         try:
             update = check_for_update()
         except HTTPError as exc:
+            self._update_state = "idle"
             if not silent:
                 msg = self.texts[self.current_lang]["update_err"].format(
                     err=f"HTTP {exc.code}"
@@ -614,6 +689,7 @@ class YouTubeDownloaderApp:
                 self._ui_call(messagebox.showwarning, "Updates", msg)
             return
         except (URLError, TimeoutError, OSError, ValueError) as exc:
+            self._update_state = "idle"
             if not silent:
                 msg = self.texts[self.current_lang]["update_err"].format(err=exc)
                 self.log(f"[UPDATE] {msg}")
@@ -621,70 +697,69 @@ class YouTubeDownloaderApp:
             return
 
         if update is None:
+            self._update_state = "idle"
             if not silent:
                 msg = self.texts[self.current_lang]["update_none"]
                 self.log(f"[UPDATE] {msg}")
                 self._ui_call(messagebox.showinfo, "Updates", msg)
             return
 
-        self.log(f"[UPDATE] New version available: v{update.version}")
-        self._ui_call(self._prompt_install_update, update)
+        self.pending_update = update
+        self._update_state = "downloading"
+        self._update_pct = 0.0
+        self.log(f"[UPDATE] New version available: v{update.version}. Downloading in background...")
+        self._ui_call(self._refresh_update_banner)
+        self._download_update_in_background(update, silent=silent)
 
-    def _prompt_install_update(self, update: UpdateInfo) -> None:
-        if self.is_downloading or self.is_updating:
-            return
-        t = self.texts[self.current_lang]
-        size_hint = (
-            f" ({update.size_bytes / (1024 * 1024):.1f} MB)"
-            if update.size_bytes > 0
-            else ""
-        )
-        notes = update.notes[:400] if update.notes else "—"
-        prompt = t["update_prompt"].format(
-            new=update.version,
-            cur=APP_VERSION,
-            size=size_hint,
-            notes=notes,
-        )
-        if not messagebox.askyesno("Update", prompt):
-            return
-
-        self.is_updating = True
-        self.dl_btn.config(state="disabled", bg="#cccccc")
-        self.update_button.config(state="disabled")
-        self.batch_status_var.set(t["update_downloading"].format(ver=update.version))
-        self.progress_var.set(0)
-        self.percent_text_var.set("0%")
-
-        threading.Thread(
-            target=self._download_and_apply_update,
-            args=(update,),
-            daemon=True,
-        ).start()
-
-    def _download_and_apply_update(self, update: UpdateInfo) -> None:
-        t = self.texts[self.current_lang]
-
+    def _download_update_in_background(
+        self, update: UpdateInfo, *, silent: bool
+    ) -> None:
         def on_progress(downloaded: int, total: int) -> None:
             if total > 0:
                 pct = min(100.0, downloaded * 100.0 / total)
-                self._ui_call(self.progress_var.set, pct)
-                self._ui_call(self.percent_text_var.set, f"{pct:.1f}%")
+                if pct - self._update_pct >= 2.0 or pct >= 100.0:
+                    self._update_pct = pct
+                    self._ui_call(self._refresh_update_banner)
 
         try:
-            self.log(f"[UPDATE] Downloading {update.asset_name}...")
             installer_path = download_installer(update, progress_callback=on_progress)
-            self.log(f"[UPDATE] {t['update_installing']}")
-            self._ui_call(self.batch_status_var.set, t["update_installing"])
-            launch_silent_installer(installer_path)
-            self._ui_call(self.root.destroy)
+            self.ready_installer_path = installer_path
+            self._update_state = "ready"
+            self._update_pct = 100.0
+            self.log(
+                f"[UPDATE] v{update.version} ready! Click 'Restart to Update' to install."
+            )
+            self._ui_call(self._refresh_update_banner)
         except Exception as exc:
+            self._update_state = "idle"
+            self._ui_call(self._refresh_update_banner)
+            err_msg = self.texts[self.current_lang]["update_err"].format(err=exc)
+            self.log(f"[UPDATE ERROR] {err_msg}")
+            if not silent:
+                self._ui_call(messagebox.showerror, "Update Error", err_msg)
+
+    def restart_to_apply_update(self) -> None:
+        if self.ready_installer_path is None or self.pending_update is None:
+            return
+        t = self.texts[self.current_lang]
+        if self.is_downloading:
+            confirm = t["confirm_restart_update"].format(ver=self.pending_update.version)
+            if not messagebox.askyesno("Update", confirm):
+                return
+            self.stop_signal = True
+
+        self.is_updating = True
+        self.restart_update_btn.config(state="disabled")
+        self.log(f"[UPDATE] {t['update_installing']}")
+        try:
+            launch_silent_installer(self.ready_installer_path)
+            self.root.destroy()
+        except Exception as exc:
+            self.is_updating = False
+            self.restart_update_btn.config(state="normal")
             err_msg = t["update_err"].format(err=exc)
             self.log(f"[UPDATE ERROR] {err_msg}")
-            self._ui_call(messagebox.showerror, "Update Error", err_msg)
-            self.is_updating = False
-            self._ui_call(self.dl_btn.config, state="normal", bg="#4CAF50")
-            self._ui_call(self.update_button.config, state="normal")
+            messagebox.showerror("Update Error", err_msg)
 
     def log(self, msg: str) -> None:
         timestamp = datetime.datetime.now().strftime("%H:%M:%S")

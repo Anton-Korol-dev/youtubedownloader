@@ -83,7 +83,7 @@ class TestUpdater(unittest.TestCase):
             size_bytes=12,
         )
         progress_events = []
-        with patch("updater.urlopen", return_value=_FakeResponse(b"MZfakebinary")):
+        with patch("updater.urlopen", return_value=_FakeResponse(b"MZfakebinary")) as mock_open:
             path = download_installer(
                 info,
                 progress_callback=lambda done, total: progress_events.append((done, total)),
@@ -92,6 +92,12 @@ class TestUpdater(unittest.TestCase):
                 self.assertTrue(path.exists())
                 self.assertEqual(path.read_bytes(), b"MZfakebinary")
                 self.assertEqual(progress_events[-1], (12, 12))
+                self.assertEqual(mock_open.call_count, 1)
+
+                # Second call reuses cached file without network request
+                cached_path = download_installer(info)
+                self.assertEqual(cached_path, path)
+                self.assertEqual(mock_open.call_count, 1)
             finally:
                 path.unlink(missing_ok=True)
 

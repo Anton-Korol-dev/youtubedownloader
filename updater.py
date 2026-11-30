@@ -130,8 +130,18 @@ def download_installer(
     update_dir = Path(tempfile.gettempdir()) / f"{APP_NAME}_update"
     update_dir.mkdir(parents=True, exist_ok=True)
     safe_name = os.path.basename(update.asset_name) or INSTALLER_ASSET_NAME
-    final_path = update_dir / safe_name
+    final_path = update_dir / f"v{update.version}_{safe_name}"
     part_path = final_path.with_suffix(".part")
+
+    # Reuse already-downloaded installer if size matches
+    if (
+        final_path.is_file()
+        and update.size_bytes > 0
+        and final_path.stat().st_size == update.size_bytes
+    ):
+        if progress_callback is not None:
+            progress_callback(update.size_bytes, update.size_bytes)
+        return final_path
 
     req = Request(update.download_url, headers={"User-Agent": USER_AGENT})
     downloaded = 0
